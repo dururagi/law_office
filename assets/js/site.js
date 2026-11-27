@@ -430,6 +430,7 @@ if (revealItems.length) {
         b.setAttribute('aria-pressed', 'true');
         state[key] = v;
         $(errSel).hidden = true;
+        if (lastStatus) applyStatus(lastStatus);   /* 변호사·방식을 바꾸면 그 일정으로 */
       });
       box.appendChild(b);
     });
@@ -470,13 +471,37 @@ if (revealItems.length) {
      googleForm.statusUrl(시트에 붙인 Apps Script 웹 앱 주소)을 읽습니다.
      주소가 비어 있거나 읽기에 실패하면 지금처럼 모든 칸이 열린 채로 둡니다.
      (읽어오는 것은 '어느 칸이 막혔는지'뿐입니다 — 비밀번호·키 없음) */
-  var dayLabels = [];
+  var dayLabels = [], lastStatus = null;
+  /* 변호사마다 막힌 시간이 다릅니다. 1단계에서 고른 변호사의 일정을 씁니다.
+     ('이주락 변호사' / '이주락' 처럼 '변호사'·띄어쓰기 차이는 같은 사람으로 봅니다) */
+  function normName(x) { return String(x || '').replace(/\s|변호사/g, ''); }
+  function normWay(x) { return String(x || '').replace(/\s|상담/g, ''); }
+  function daysFor(s) {
+    /* 변호사 × 상담 방식(통화·대면)마다 따로 막을 수 있습니다 */
+    if (s.slots && state.lawyer && state.way) {
+      var wl = normName(state.lawyer), ww = normWay(state.way);
+      for (var key in s.slots) {
+        var part = String(key).split('|');
+        if (normName(part[0]) === wl && normWay(part[1]) === ww && Array.isArray(s.slots[key])) return s.slots[key];
+      }
+    }
+    if (s.lawyers && state.lawyer) {
+      var want = normName(state.lawyer);
+      for (var k in s.lawyers) {
+        if (normName(k) === want && Array.isArray(s.lawyers[k])) return s.lawyers[k];
+      }
+    }
+    return s.days;   /* 변호사를 모를 때 : 두 분 중 한 분이라도 막은 시간 */
+  }
   function applyStatus(s) {
-    if (!grid || !s || s.ok !== true || !Array.isArray(s.days)) return;
+    if (!grid || !s || s.ok !== true) return;
+    lastStatus = s;
+    var days = daysFor(s);
+    if (!Array.isArray(days)) return;
     var anyOff = false;
     var heads = $$('thead th', grid).slice(1);
     cols.forEach(function (c, ci) {
-      var d = s.days[ci];
+      var d = days[ci];
       if (!d) return;
       dayLabels[ci] = typeof d.label === 'string' ? d.label : '';
       if (heads[ci] && dayLabels[ci]) {
